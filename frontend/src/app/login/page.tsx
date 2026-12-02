@@ -90,8 +90,10 @@ export default function LoginPage() {
           </button>
 
           <p className="mt-2 text-center text-xs text-muted-foreground">
-            New accounts are analysts by default — admin accounts are promoted via{" "}
-            <code className="font-mono">scripts/create_admin.py</code>, not through this form.
+            Registration only works if the server sets{" "}
+            <code className="font-mono">ALLOW_SELF_REGISTRATION=true</code>; otherwise an admin
+            creates your account. New accounts are always analysts — admins come from{" "}
+            <code className="font-mono">scripts/create_admin.py</code>.
           </p>
         </CardContent>
       </Card>

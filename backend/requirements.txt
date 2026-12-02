@@ -11,7 +11,7 @@ psycopg2-binary==2.9.12
 pydantic==2.13.4
 pydantic-settings==2.14.2
 email-validator==2.3.0
-PyJWT==2.13.0
+PyJWT==2.15.1  # 2.13.0 had 29 OSV advisories, incl. an unauthenticated RecursionError (GHSA-8wjv-2p76-3863)
 bcrypt==5.0.0
 python-multipart==0.0.32
 redis==8.0.1

@@ -33,8 +33,9 @@ USER appuser
 
 EXPOSE 8000
 
-# --reload is a local-dev convenience (auto-restarts on code changes via the
-# bind mount in docker-compose.yml). A real deployment image would drop
-# --reload and add --workers N — noting that now so it's a deliberate choice
-# to revisit in Phase 18 (Deployment), not something forgotten.
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--reload"]
+# No --reload here: this CMD is what a deployed container runs. Local dev
+# gets --reload from docker-compose.yml's `command:` override, which pairs
+# with its source bind mount. A real deployment would add --workers N and,
+# behind a reverse proxy, --proxy-headers with a trusted
+# --forwarded-allow-ips (the login rate limiter keys on client IP).
+CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
