@@ -24,9 +24,25 @@ FastAPI · Next.js · PostgreSQL · Redis · OpenSearch · Sigma · YARA · scik
 
 ```bash
 cp .env.example .env
+# Replace the two "changeme" placeholders in .env with real secrets — the
+# backend refuses to start without them:
+#   JWT_SECRET_KEY=$(openssl rand -hex 32)
+#   INGEST_API_KEY=$(openssl rand -hex 32)
 docker compose up -d
 docker compose ps        # confirm postgres, redis, opensearch, opensearch-dashboards are all "healthy"
+
+# Create the first (admin) account — prompts for a password
+docker compose exec backend alembic upgrade head
+docker compose exec backend python -m scripts.create_admin you@example.com
 ```
+
+Self-registration is off by default. Admins create analyst accounts with
+`POST /api/v1/auth/register` using their own bearer token. Set
+`ALLOW_SELF_REGISTRATION=true` in `.env` only on a machine nothing else can reach.
+
+All published ports are bound to `127.0.0.1`, so the datastores (Redis has no
+password and OpenSearch runs with its security plugin disabled in dev) aren't
+reachable from your network.
 
 OpenSearch Dashboards: http://localhost:5601
 Vantara dashboard: http://localhost:3000
@@ -38,6 +54,11 @@ sudo sysctl -w vm.max_map_count=262144
 ```
 
 To make it permanent, add `vm.max_map_count=262144` to `/etc/sysctl.conf`.
+
+## Security
+
+See [SECURITY.md](SECURITY.md) for the threat model, the security controls in
+place, known trade-offs, and how to report a vulnerability.
 
 ## Architecture
 

@@ -12,6 +12,7 @@ new routes just declare `Depends(require_role([UserRole.ADMIN]))`, no changes
 needed here.
 """
 
+import hmac
 import uuid
 
 import jwt
@@ -29,6 +30,13 @@ from app.models.user import User, UserRole
 # documentation metadata, not a redirect; the actual login logic lives in
 # routes/auth.py.
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="api/v1/auth/login")
+
+# Same scheme, but a missing Authorization header yields None instead of a
+# 401 — for routes that behave differently for anonymous vs. signed-in
+# callers (currently only /auth/register).
+oauth2_scheme_optional = OAuth2PasswordBearer(
+    tokenUrl="api/v1/auth/login", auto_error=False
+)
 
 
 def get_current_user(
@@ -64,6 +72,17 @@ def get_current_user(
     return user
 
 
+def get_optional_current_user(
+    token: str | None = Depends(oauth2_scheme_optional),
+    db: Session = Depends(get_db),
+) -> User | None:
+    """None when no bearer token was sent. A token that IS sent must still
+    be valid — an expired or forged token is a 401, not "anonymous"."""
+    if token is None:
+        return None
+    return get_current_user(token, db)
+
+
 def require_role(allowed_roles: list[UserRole]):
     def _check(current_user: User = Depends(get_current_user)) -> User:
         if current_user.role not in allowed_roles:
@@ -84,7 +103,12 @@ _ingest_key_header = APIKeyHeader(name="X-API-Key", auto_error=False)
 
 
 def verify_ingest_key(api_key: str = Security(_ingest_key_header)) -> None:
-    if api_key != settings.ingest_api_key:
+    # Constant-time comparison so response timing doesn't reveal how many
+    # leading characters of a guessed key were correct. Compared as bytes
+    # because compare_digest rejects non-ASCII str input.
+    if not api_key or not hmac.compare_digest(
+        api_key.encode("utf-8"), settings.ingest_api_key.encode("utf-8")
+    ):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid or missing ingest API key",

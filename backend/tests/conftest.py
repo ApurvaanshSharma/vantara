@@ -28,6 +28,7 @@ import app.main as main_module
 import app.workers.tasks as tasks_module
 from app.core.config import settings
 from app.core.database import get_db
+from app.core.rate_limit import KEY_PREFIX as RATE_LIMIT_KEY_PREFIX
 from app.core.redis_client import STREAM_KEY, redis_client
 from app.main import app
 from app.workers.celery_app import celery_app
@@ -93,6 +94,29 @@ def mock_opensearch(monkeypatch):
         tasks_module, "index_event", lambda doc: indexed_docs.append(doc)
     )
     return indexed_docs  # tests can inspect what "would have" been indexed
+
+
+@pytest.fixture(autouse=True)
+def self_registration_enabled(monkeypatch):
+    """Most tests create their users through POST /auth/register, which is
+    closed by default (ALLOW_SELF_REGISTRATION=false). Opening it here keeps
+    those tests about what they actually test; the tests for the closed
+    default switch it back off explicitly (see test_auth.py)."""
+    monkeypatch.setattr(settings, "allow_self_registration", True)
+
+
+@pytest.fixture(autouse=True)
+def clean_rate_limits():
+    """Every test logs in from the same TestClient "IP", so failed-login
+    counters would otherwise leak between tests and trip the limiter."""
+
+    def _clear():
+        for key in redis_client.scan_iter(f"{RATE_LIMIT_KEY_PREFIX}*"):
+            redis_client.delete(key)
+
+    _clear()
+    yield
+    _clear()
 
 
 @pytest.fixture(autouse=True)

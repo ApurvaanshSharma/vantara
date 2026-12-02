@@ -14,8 +14,20 @@ def test_train_requires_auth(client):
     assert response.status_code == 401
 
 
-def test_train_returns_real_metrics(client):
-    headers = _auth_headers(client)
+def test_train_requires_admin(client):
+    headers = _auth_headers(client)  # a regular analyst
+    response = client.post("/api/v1/ml/train", headers=headers)
+    assert response.status_code == 403
+
+
+def test_train_returns_real_metrics(client, db_session):
+    from app.models.user import User, UserRole
+
+    email = "ml-admin@example.com"
+    _auth_headers(client, email=email)
+    db_session.query(User).filter(User.email == email).one().role = UserRole.ADMIN
+    db_session.commit()
+    headers = _auth_headers(client, email=email)  # fresh token, admin role
     response = client.post("/api/v1/ml/train", headers=headers)
     assert response.status_code == 200
     body = response.json()

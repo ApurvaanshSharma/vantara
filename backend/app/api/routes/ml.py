@@ -13,7 +13,7 @@ import json
 from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 
-from app.api.deps import get_current_user
+from app.api.deps import get_current_user, require_role
 from app.core.database import get_db
 from app.detection.alert_service import save_alerts
 from app.ml.alerting import build_ml_alert_dict
@@ -21,7 +21,7 @@ from app.ml.features import extract_features, get_recent_active_ips
 from app.ml.inference import score_features
 from app.ml.model_store import METRICS_PATH
 from app.ml.train import train_and_evaluate
-from app.models.user import User
+from app.models.user import User, UserRole
 from app.schemas.ml import MLScoreResult, TrainResult
 from app.threat_intel.enrichment_service import enrich_alert_source_ip
 
@@ -29,7 +29,12 @@ router = APIRouter(prefix="/api/v1/ml", tags=["ml"])
 
 
 @router.post("/train", response_model=TrainResult)
-def train(_current_user: User = Depends(get_current_user)) -> TrainResult:
+def train(
+    _current_user: User = Depends(require_role([UserRole.ADMIN])),
+) -> TrainResult:
+    # Admin-only: retraining replaces the model every later /score call
+    # uses, and it's CPU-heavy, so any analyst being able to trigger it
+    # on demand is both a config change and a cheap way to load the box.
     metrics = train_and_evaluate()
     return TrainResult(**metrics)
 

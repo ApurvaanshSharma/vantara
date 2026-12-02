@@ -10,7 +10,14 @@ os.environ.get() directly. That means:
      login attempt three hours into a demo.
 """
 
+from pydantic import ValidationInfo, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+# Secrets shorter than this, or still starting with the .env.example
+# placeholder prefix, are rejected at startup. 32 characters matches
+# `openssl rand -hex 16`; the docs recommend `openssl rand -hex 32` (64).
+MIN_SECRET_LENGTH = 32
+PLACEHOLDER_PREFIX = "changeme"
 
 
 class Settings(BaseSettings):
@@ -57,6 +64,36 @@ class Settings(BaseSettings):
     # rather than failing.
     webhook_url: str = ""
 
+    # Off by default: when on, anyone who can reach the API can create an
+    # analyst account and run detections, SOAR playbooks and threat-intel
+    # lookups (which spend the AbuseIPDB/OTX quota). When off, /register
+    # only works with an admin's bearer token; the first admin is created
+    # with scripts/create_admin.py.
+    allow_self_registration: bool = False
+
+    # Brute-force protection for /auth (Redis-backed, see core/rate_limit.py).
+    # Failed logins are counted per client IP + email, with a looser per-IP
+    # cap so one address can't spray many accounts.
+    login_max_failures: int = 5
+    login_ip_max_failures: int = 50
+    login_failure_window_seconds: int = 900
+    register_max_attempts: int = 10
+    register_window_seconds: int = 3600
+
+    @field_validator("jwt_secret_key", "ingest_api_key")
+    @classmethod
+    def _reject_weak_secrets(cls, value: str, info: ValidationInfo) -> str:
+        if (
+            value.lower().startswith(PLACEHOLDER_PREFIX)
+            or len(value) < MIN_SECRET_LENGTH
+        ):
+            raise ValueError(
+                f"{info.field_name} must be a random secret of at least "
+                f"{MIN_SECRET_LENGTH} characters, not the .env.example placeholder. "
+                "Generate one with: openssl rand -hex 32"
+            )
+        return value
+
     @property
     def cors_origins_list(self) -> list[str]:
         return [
@@ -71,8 +108,13 @@ class Settings(BaseSettings):
 
     # SettingsConfigDict tells pydantic-settings where to look for a .env file
     # and that env var names are matched case-insensitively (DATABASE_URL -> database_url).
+    # hide_input_in_errors keeps a rejected secret's value out of the
+    # ValidationError message (and therefore out of container logs).
     model_config = SettingsConfigDict(
-        env_file=".env", case_sensitive=False, extra="ignore"
+        env_file=".env",
+        case_sensitive=False,
+        extra="ignore",
+        hide_input_in_errors=True,
     )
 
 

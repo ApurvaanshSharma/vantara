@@ -1,3 +1,8 @@
+# Every published port is bound to 127.0.0.1. A bare "5432:5432" binds
+# 0.0.0.0, which exposes Postgres, Redis (no password) and OpenSearch
+# (security plugin disabled) to anyone on the same network — and on Linux,
+# Docker's iptables rules bypass ufw. Containers still reach each other
+# over vantara-net; only the host-side mappings are restricted.
 services:
   postgres:
     image: postgres:16-alpine
@@ -8,7 +13,7 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
       POSTGRES_DB: ${POSTGRES_DB}
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
@@ -24,7 +29,7 @@ services:
     container_name: vantara-redis
     restart: unless-stopped
     ports:
-      - "6379:6379"
+      - "127.0.0.1:6379:6379"
     volumes:
       - redis_data:/data
     healthcheck:
@@ -50,8 +55,8 @@ services:
       - OPENSEARCH_INITIAL_ADMIN_PASSWORD=${OPENSEARCH_INITIAL_ADMIN_PASSWORD}
       - "OPENSEARCH_JAVA_OPTS=-Xms512m -Xmx512m"
     ports:
-      - "9200:9200"
-      - "9600:9600"
+      - "127.0.0.1:9200:9200"
+      - "127.0.0.1:9600:9600"
     volumes:
       - opensearch_data:/usr/share/opensearch/data
     healthcheck:
@@ -70,7 +75,7 @@ services:
       - 'OPENSEARCH_HOSTS=["http://opensearch:9200"]'
       - DISABLE_SECURITY_DASHBOARDS_PLUGIN=true
     ports:
-      - "5601:5601"
+      - "127.0.0.1:5601:5601"
     depends_on:
       opensearch:
         condition: service_healthy
@@ -83,6 +88,9 @@ services:
     image: vantara-backend:latest
     container_name: vantara-backend
     restart: unless-stopped
+    # Dev only: --reload pairs with the bind mount below so code edits apply
+    # without a rebuild. The image's own CMD runs without --reload.
+    command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
     environment:
       DATABASE_URL: postgresql+psycopg2://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
       JWT_SECRET_KEY: ${JWT_SECRET_KEY}
@@ -95,8 +103,9 @@ services:
       CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000}
       WEBHOOK_URL: ${WEBHOOK_URL:-}
       OTX_API_KEY: ${OTX_API_KEY:-}
+      ALLOW_SELF_REGISTRATION: ${ALLOW_SELF_REGISTRATION:-false}
     ports:
-      - "8000:8000"
+      - "127.0.0.1:8000:8000"
     volumes:
       - ./backend:/app   # bind mount: local code edits reflect immediately via --reload, no rebuild needed
     depends_on:
@@ -155,7 +164,7 @@ services:
     container_name: vantara-frontend
     restart: unless-stopped
     ports:
-      - "3000:3000"
+      - "127.0.0.1:3000:3000"
     depends_on:
       - backend
     networks:
